@@ -19,6 +19,8 @@ char fc_lon[16]           = "";
 int  fc_radius_km         = 150;
 bool fc_use_miles         = false;
 int  fc_elevation_ft      = 0;
+char fc_extra_ssid[MAX_EXTRA_WIFI][64] = {};
+char fc_extra_pass[MAX_EXTRA_WIFI][64] = {};
 char fc_client_id[80]     = "";
 char fc_client_secret[128] = "";
 uint8_t fc_filter_mask    = FILTER_ALL;
@@ -143,6 +145,11 @@ void fcLoadSettings() {
   String client_id  = prefs.getString("client_id",  "");
   String client_sec = prefs.getString("client_sec", "");
   String tz         = prefs.getString("tz_posix",   "UTC0");
+  for (int i = 0; i < MAX_EXTRA_WIFI; i++) {
+    String n = String(i + 2);  // keys ssid2..ssid5; the first network is "ssid"
+    prefs.getString(("ssid" + n).c_str(), "").toCharArray(fc_extra_ssid[i], sizeof(fc_extra_ssid[i]));
+    prefs.getString(("pass" + n).c_str(), "").toCharArray(fc_extra_pass[i], sizeof(fc_extra_pass[i]));
+  }
   prefs.end();
 
   fc_radius_km = constrain(fc_radius_km, 20, 500);
@@ -302,7 +309,20 @@ static void fcHandleRoot() {
   html += htmlEsc(fc_wifi_pass);
   html +=
     "' placeholder='Leave blank if open network' maxlength='63'>"
+    "<label>More WiFi networks (optional):</label>"
+    "<p style='text-align:left;color:#88aacc;font-size:0.85em;margin:2px 0 8px'>"
+    "Tried in turn if the one above can't be reached. "
+    "Clear a name to remove that network.</p>";
+  for (int i = 0; i < MAX_EXTRA_WIFI; i++) {
+    String n = String(i + 2);
+    html += "<input type='text' name='ssid" + n + "' maxlength='63' placeholder='Network " + n + " name' value='";
+    html += htmlEsc(fc_extra_ssid[i]);
+    html += "'><input type='password' name='pass" + n + "' maxlength='63' placeholder='Network " + n + " password' value='";
+    html += htmlEsc(fc_extra_pass[i]);
+    html += "' style='margin-bottom:10px'>";
+  }
 
+  html +=
     // ── Locations section ──
     "<label>Favorite Locations (up to 8):</label>"
     "<p style='text-align:left;color:#88aacc;font-size:0.85em;margin:2px 0 8px'>"
@@ -510,6 +530,20 @@ static void fcHandleSave() {
   fcSaveSettings(ssid.c_str(), pass.c_str(), fc_lat, fc_lon, radius, use_miles,
                  client_id.c_str(), client_sec.c_str(),
                  fc_elevation_ft, tz_posix.c_str(), invert_display);
+
+  // Save the extra WiFi networks
+  {
+    Preferences prefs;
+    prefs.begin("flightcyd", false);
+    for (int i = 0; i < MAX_EXTRA_WIFI; i++) {
+      String n = String(i + 2);
+      strlcpy(fc_extra_ssid[i], portalServer->arg("ssid" + n).c_str(), sizeof(fc_extra_ssid[i]));
+      strlcpy(fc_extra_pass[i], portalServer->arg("pass" + n).c_str(), sizeof(fc_extra_pass[i]));
+      prefs.putString(("ssid" + n).c_str(), fc_extra_ssid[i]);
+      prefs.putString(("pass" + n).c_str(), fc_extra_pass[i]);
+    }
+    prefs.end();
+  }
 
   // Save locations to LittleFS
   fcSaveLocations();

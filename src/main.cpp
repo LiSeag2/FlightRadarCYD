@@ -100,11 +100,12 @@ static unsigned long lastTouchTime = 0;
 #define CONF_BRT_ROW_Y  (CONF_ROW1_Y + 6*CONF_ROW_STEP)
 #define CONF_BRT_BTN_W  55
 // Save/Cancel buttons along the bottom
-#define CONF_ACT_BTN_W  ((CONF_IW - 4) / 2)
+#define CONF_ACT_BTN_W  ((CONF_IW - 8) / 3)
 #define CONF_ACT_BTN_H  22
 #define CONF_ACT_BTN_Y  (CONF_Y + CONF_H - CONF_ACT_BTN_H - 6)  // y=210
 #define CONF_CANCEL_X   CONF_IX
-#define CONF_SAVE_X     (CONF_IX + CONF_ACT_BTN_W + 4)
+#define CONF_WIFI_X     (CONF_IX + CONF_ACT_BTN_W + 4)
+#define CONF_SAVE_X     (CONF_IX + 2 * (CONF_ACT_BTN_W + 4))
 
 // ---------------------------------------------------------------------------
 // Colours
@@ -187,6 +188,44 @@ static TrailEntry g_trails[MAX_FLIGHTS];
 // Authenticated (30s cadence, trails) only when credentials are set and working.
 static bool authActive() {
   return fc_client_id[0] != '\0' && !openSkyAuthFailed();
+}
+
+// Restarting into the setup portal avoids switching WiFi mode while a
+// background fetch is using the network.
+static void openPortalAfterRestart() {
+  saveStats();
+  Preferences prefs;
+  prefs.begin("flightcyd", false);
+  prefs.putBool("portal", true);
+  prefs.end();
+  ESP.restart();
+}
+
+// WiFi networks: slot 0 is the main one, then the extras.
+#define WIFI_SLOTS (1 + MAX_EXTRA_WIFI)
+static int s_wifi_slot = 0;
+
+static int wifiCount() {
+  int n = 1;
+  for (int i = 0; i < MAX_EXTRA_WIFI; i++)
+    if (fc_extra_ssid[i][0]) n++;
+  return n;
+}
+
+static void wifiBegin(int slot) {
+  s_wifi_slot = slot;
+  if (slot == 0) WiFi.begin(fc_wifi_ssid, fc_wifi_pass);
+  else           WiFi.begin(fc_extra_ssid[slot - 1], fc_extra_pass[slot - 1]);
+}
+
+// Drop the current attempt and try the next saved network.
+static void wifiBeginNext() {
+  int slot = s_wifi_slot;
+  do {
+    slot = (slot + 1) % WIFI_SLOTS;
+  } while (slot != 0 && !fc_extra_ssid[slot - 1][0]);
+  WiFi.disconnect();
+  wifiBegin(slot);
 }
 
 static void showStatus(const char *msg) {
@@ -1090,6 +1129,8 @@ static void drawConf() {
   gfx->drawFastHLine(CONF_X, CONF_ACT_BTN_Y - 4, CONF_W, COL_TITLE);
   drawConfBtn(CONF_CANCEL_X, CONF_ACT_BTN_Y, CONF_ACT_BTN_W, CONF_ACT_BTN_H,
               "CANCEL", false);
+  drawConfBtn(CONF_WIFI_X, CONF_ACT_BTN_Y, CONF_ACT_BTN_W, CONF_ACT_BTN_H,
+              "WIFI SETUP", false);
   drawConfBtn(CONF_SAVE_X, CONF_ACT_BTN_Y, CONF_ACT_BTN_W, CONF_ACT_BTN_H,
               "SAVE", conf_dirty);
 }
@@ -1227,6 +1268,10 @@ static void handleTouch(int tx, int ty) {
     if (ty >= CONF_ACT_BTN_Y && ty < CONF_ACT_BTN_Y + CONF_ACT_BTN_H) {
       if (tx >= CONF_CANCEL_X && tx < CONF_CANCEL_X + CONF_ACT_BTN_W) {
         confClose();
+        return;
+      }
+      if (tx >= CONF_WIFI_X && tx < CONF_WIFI_X + CONF_ACT_BTN_W) {
+        openPortalAfterRestart();
         return;
       }
       if (tx >= CONF_SAVE_X && tx < CONF_SAVE_X + CONF_ACT_BTN_W) {
@@ -1468,6 +1513,17 @@ void setup() {
 
   bool showPortal = !fc_has_settings;
 
+  // Set by the WIFI SETUP button in the settings menu
+  {
+    Preferences prefs;
+    prefs.begin("flightcyd", false);
+    if (prefs.getBool("portal", false)) {
+      prefs.remove("portal");
+      showPortal = true;
+    }
+    prefs.end();
+  }
+
   if (!showPortal) {
     showStatus("Hold BOOT to change settings...");
     for (int i = 0; i < 30 && !showPortal; i++) {
@@ -1482,25 +1538,26 @@ void setup() {
   // booting when we come up. Pressing BOOT while retrying opens the portal.
   gfx->fillScreen(RGB565_BLACK);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(fc_wifi_ssid, fc_wifi_pass);
+  wifiBegin(0);
   int dots = 0;
   unsigned long wStart = millis();
   unsigned long attemptStart = wStart;
   bool retrying = false;
   while (WiFi.status() != WL_CONNECTED) {
-    if (millis() - attemptStart > 30000) {
+    // Move on sooner when there are other networks to try
+    if (millis() - attemptStart > (wifiCount() > 1 ? 15000UL : 30000UL)) {
       Serial.printf("[WiFi] No connection to \"%s\" after %lums, retrying\n",
-                    fc_wifi_ssid, millis() - wStart);
+                    s_wifi_slot ? fc_extra_ssid[s_wifi_slot - 1] : fc_wifi_ssid,
+                    millis() - wStart);
       retrying = true;
-      WiFi.disconnect();
-      WiFi.begin(fc_wifi_ssid, fc_wifi_pass);
+      wifiBeginNext();
       attemptStart = millis();
     }
     if (retrying && digitalRead(0) == LOW) {
       runSetupPortal();
       gfx->fillScreen(RGB565_BLACK);
       WiFi.mode(WIFI_STA);
-      WiFi.begin(fc_wifi_ssid, fc_wifi_pass);
+      wifiBegin(0);
       attemptStart = millis();
       retrying = false;
     }
@@ -1659,7 +1716,14 @@ void loop() {
         Serial.printf("[WiFi] Connection lost, reconnecting...\n");
         redraw();
       }
-      WiFi.reconnect();
+      // Give the current network one retry before trying another
+      static int lost_tries = 0;
+      if (wifiCount() > 1 && ++lost_tries >= 2) {
+        lost_tries = 0;
+        wifiBeginNext();
+      } else {
+        WiFi.reconnect();
+      }
       fc_last_attempt = millis();
       return;
     }

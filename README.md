@@ -128,6 +128,8 @@ The **▲** triangle in the header shows fetch status at a glance:
 
 4. Configure the following:
 
+**More WiFi networks** — up to 4 extra networks, tried in turn if the main one cannot be reached. To edit them later, tap **WIFI SETUP** in the on-device settings menu.
+
 **Locations** — up to 8 named locations, each with latitude, longitude, and elevation. Elevation is used to distinguish low-level flights from cruise altitude. Google Maps (right-click a pin) gives lat/lon; [mapcoordinates.net](https://mapcoordinates.net) gives elevation.
 
 **Time Zone** — for correct local times in the header clock and daily midnight reset.

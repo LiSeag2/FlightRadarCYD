@@ -13,6 +13,9 @@ struct LocationEntry {
 
 extern char          fc_wifi_ssid[64];
 extern char          fc_wifi_pass[64];
+#define MAX_EXTRA_WIFI 4
+extern char          fc_extra_ssid[MAX_EXTRA_WIFI][64];
+extern char          fc_extra_pass[MAX_EXTRA_WIFI][64];
 extern char          fc_lat[16];
 extern char          fc_lon[16];
 extern int           fc_radius_km;
