@@ -67,7 +67,7 @@ Aircraft types for records are fetched in the background from ADSBDB and appear 
 
 ### 📋 LIST Mode
 
-- Closest 10 aircraft sorted by distance, with overflow count shown
+- Aircraft sorted by distance, up to the closest 30. With more than 10, **PREV** and **NEXT** page through them
 - Columns: **CALLSIGN · ALT · SPD · DIST · DIR · HDG · V**
   - ALT in ft or m (or `GND` if on ground)
   - SPD in knots

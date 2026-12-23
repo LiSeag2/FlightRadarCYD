@@ -138,6 +138,8 @@ static int  fc_detail_idx   = -1;          // index into fc_flights[], -1 = none
 
 // List filter state — rebuilt on each drawList(); used by touch handler
 static int  list_visible_rows    = 0;
+static int  list_top             = 0;    // filtered aircraft skipped above the first row
+static bool list_paged           = false;  // true while PREV / NEXT are shown
 static int  list_data_idx[10]   = {}; // visible row → fc_flights index (10 = LIST_MAX_ROWS)
 
 // Settings overlay state
@@ -722,6 +724,9 @@ static void drawStats() {
 // ---------------------------------------------------------------------------
 #define LIST_ROW_H   17
 #define LIST_MAX_ROWS 10
+#define LIST_PAGE_ROWS 8     // rows per page when the list needs scrolling
+#define PAGER_Y (CONTENT_Y + 14 + LIST_PAGE_ROWS * LIST_ROW_H)
+#define PAGER_H (CONTENT_Y + CONTENT_H - 16 - PAGER_Y)  // stops above footer touch zone
 
 static void drawListRow(int rowIdx, int dataIdx, bool selected) {
   if (dataIdx >= fc_flight_count) return;
@@ -814,26 +819,45 @@ static void drawList() {
   }
 
   // Apply same category filter as radar
-  int visRow = 0;
   int totalVisible = 0;
-  for (int i = 0; i < fc_flight_count; i++) {
+  for (int i = 0; i < fc_flight_count; i++)
+    if (fc_filter_mask & acCategory(fc_flights[i])) totalVisible++;
+
+  list_paged = totalVisible > LIST_MAX_ROWS;
+  int rows = list_paged ? LIST_PAGE_ROWS : LIST_MAX_ROWS;
+  // The count changes between refreshes, so keep the page within range
+  if (!list_paged) list_top = 0;
+  while (list_top > 0 && list_top >= totalVisible) list_top -= LIST_PAGE_ROWS;
+  if (list_top < 0) list_top = 0;
+
+  int visRow = 0, seen = 0;
+  for (int i = 0; i < fc_flight_count && visRow < rows; i++) {
     if (!(fc_filter_mask & acCategory(fc_flights[i]))) continue;
-    totalVisible++;
-    if (visRow < LIST_MAX_ROWS) {
-      list_data_idx[visRow] = i;
-      drawListRow(visRow, i, (fc_detail_idx == i));
-      visRow++;
-    }
+    if (seen++ < list_top) continue;
+    list_data_idx[visRow] = i;
+    drawListRow(visRow, i, (fc_detail_idx == i));
+    visRow++;
   }
   list_visible_rows = visRow;
 
-  if (totalVisible > LIST_MAX_ROWS) {
-    gfx->setTextColor(COL_DIM);
+  if (list_paged) {
+    bool canPrev = list_top > 0;
+    bool canNext = list_top + LIST_PAGE_ROWS < totalVisible;
     gfx->setTextSize(1);
-    int ry = CONTENT_Y + 14 + LIST_MAX_ROWS * LIST_ROW_H;
-    gfx->setCursor(4, ry);
+    gfx->drawRect(2, PAGER_Y + 2, 100, PAGER_H - 3, canPrev ? COL_TITLE : COL_HEADER_BG);
+    gfx->drawRect(218, PAGER_Y + 2, 100, PAGER_H - 3, canNext ? COL_TITLE : COL_HEADER_BG);
+    int ty = PAGER_Y + (PAGER_H - 8) / 2;
+    gfx->setTextColor(canPrev ? COL_TITLE : COL_DIM);
+    gfx->setCursor(34, ty);
+    gfx->print("< PREV");
+    gfx->setTextColor(canNext ? COL_TITLE : COL_DIM);
+    gfx->setCursor(250, ty);
+    gfx->print("NEXT >");
+
     char buf[32];
-    snprintf(buf, sizeof(buf), "  + %d more outside view", totalVisible - LIST_MAX_ROWS);
+    snprintf(buf, sizeof(buf), "%d-%d of %d", list_top + 1, list_top + visRow, totalVisible);
+    gfx->setTextColor(COL_DIM);
+    gfx->setCursor(160 - (int)strlen(buf) * 3, ty);
     gfx->print(buf);
   }
 }
@@ -1436,6 +1460,7 @@ static void handleTouch(int tx, int ty) {
     if (newMode != fc_mode) {
       fc_mode       = newMode;
       fc_detail_idx = -1;
+      list_top      = 0;
       if (fc_mode == MODE_STATS) stats_fetching_types = true;
       redraw();
     }
@@ -1444,6 +1469,22 @@ static void handleTouch(int tx, int ty) {
 
   // LIST mode: tap inside the overlay to dismiss it
   if (fc_mode == MODE_LIST && fc_detail_idx >= 0 && ty >= CONTENT_Y + CONTENT_H - DETAIL_H) {
+    fc_detail_idx = -1;
+    drawList();
+    drawFooter();
+    return;
+  }
+
+  // LIST mode: PREV (left half) / NEXT (right half) below the rows
+  if (fc_mode == MODE_LIST && list_paged && ty >= PAGER_Y) {
+    list_top += (tx < 160) ? -LIST_PAGE_ROWS : LIST_PAGE_ROWS;
+    // Don't step past the last page
+    if (tx >= 160) {
+      int total = 0;
+      for (int i = 0; i < fc_flight_count; i++)
+        if (fc_filter_mask & acCategory(fc_flights[i])) total++;
+      if (list_top >= total) list_top -= LIST_PAGE_ROWS;
+    }
     fc_detail_idx = -1;
     drawList();
     drawFooter();
@@ -1615,6 +1656,7 @@ void loop() {
       } else if (!conf_open) {
         fc_mode = (fc_mode + 1) % 3;
         fc_detail_idx = -1;
+        list_top = 0;
         if (fc_mode == MODE_STATS) stats_fetching_types = true;
         redraw();
       }
