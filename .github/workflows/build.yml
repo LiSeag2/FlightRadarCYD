@@ -1,4 +1,4 @@
-name: Friend build
+name: build
 on: workflow_dispatch
 jobs:
   build:
@@ -16,9 +16,18 @@ jobs:
       - name: Set version
         run: echo '#define FIRMWARE_VERSION_STR "v1.4.5"' > src/version.h
       - run: pio run -e esp32dev
+      - name: Combine into one file
+        run: |
+          pip install esptool
+          B=.pio/build/esp32dev
+          APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
+          esptool --chip esp32 merge-bin -o friend.bin \
+            0x1000 $B/bootloader.bin \
+            0x8000 $B/partitions.bin \
+            0xe000 "$APP0" \
+            0x10000 $B/firmware.bin
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: .pio/build/esp32dev/*.factory.bin
-          include-hidden-files: true
+          path: friend.bin
           if-no-files-found: error
