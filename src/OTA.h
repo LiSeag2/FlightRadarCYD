@@ -1,7 +1,7 @@
 #pragma once
 #include "version.h"
 
-#define GITHUB_OWNER "dpoler"
+#define GITHUB_OWNER "LiSeag2"
 #define GITHUB_REPO  "FlightRadarCYD"
 
 enum OtaStatus {

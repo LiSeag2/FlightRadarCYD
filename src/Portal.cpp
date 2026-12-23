@@ -327,6 +327,7 @@ static void fcHandleRoot() {
     {"Portugal",    "WET0WEST,M3.5.0/1,M10.5.0"},
     {"C. Europe",   "CET-1CEST,M3.5.0,M10.5.0/3"},
     {"E. Europe",   "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+    {"Sydney",      "AEST-10AEDT,M10.1.0,M4.1.0/3"},
   };
   int nZones = (int)(sizeof(zones)/sizeof(zones[0]));
 

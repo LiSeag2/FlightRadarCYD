@@ -32,8 +32,22 @@ jobs:
       - name: Build firmware
         run: pio run -e esp32dev
 
+      - name: Combine into one file for first-time USB flashing
+        run: |
+          pip install esptool
+          B=.pio/build/esp32dev
+          APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
+          esptool --chip esp32 merge-bin -o friend.bin \
+            0x1000 $B/bootloader.bin \
+            0x8000 $B/partitions.bin \
+            0xe000 "$APP0" \
+            0x10000 $B/firmware.bin
+
       - name: Create release and attach firmware
         uses: softprops/action-gh-release@v2
         with:
-          files: .pio/build/esp32dev/firmware.bin
+          files: |
+            .pio/build/esp32dev/firmware.bin
+            friend.bin
+          fail_on_unmatched_files: true
           generate_release_notes: true
