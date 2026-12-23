@@ -19,7 +19,7 @@ extern int           fc_radius_km;
 extern bool          fc_use_miles;
 extern int           fc_elevation_ft;
 extern char          fc_client_id[80];
-extern char          fc_client_secret[64];
+extern char          fc_client_secret[128];
 #define FILTER_GND   0x01   // on ground
 #define FILTER_CLB   0x02   // climbing  (vert_ms >= +2 m/s, ≤10 000 ft AGL)
 #define FILTER_DSC   0x04   // descending (vert_ms <= -2 m/s, ≤10 000 ft AGL)

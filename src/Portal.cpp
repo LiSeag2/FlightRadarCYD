@@ -20,7 +20,7 @@ int  fc_radius_km         = 150;
 bool fc_use_miles         = false;
 int  fc_elevation_ft      = 0;
 char fc_client_id[80]     = "";
-char fc_client_secret[64] = "";
+char fc_client_secret[128] = "";
 uint8_t fc_filter_mask    = FILTER_ALL;
 bool    fc_show_labels    = true;
 uint8_t fc_brightness     = 3;     // backlight level 0-3
@@ -410,7 +410,7 @@ static void fcHandleRoot() {
     "<input type='password' id='client_secret' name='client_secret' value='";
   html += htmlEsc(fc_client_secret);
   html +=
-    "' placeholder='Leave blank for anonymous access' maxlength='63'>"
+    "' placeholder='Leave blank for anonymous access' maxlength='127'>"
     "<script>"
     "function parseCred(){"
     "try{"
