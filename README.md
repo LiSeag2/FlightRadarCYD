@@ -246,7 +246,7 @@ No separate filesystem upload step is required. The LittleFS partition is format
 
 ## ⚠️ Known Limitations
 
-- Origin/destination info is not available — ADSBDB has this data but it's historical and often inaccurate. If you find a reliable free source, please open an issue.
+- Departure and destination airports in the detail view come from ADSBDB's route data for the callsign. It is historical, so it can be missing or wrong.
 - [`airlines.csv`](https://github.com/dpoler/AirlinesCSV/blob/main/airlines.csv) covers US carriers, common international carriers, and charter/flight school/fractional operators. Contributions welcome.
 - The anonymous OpenSky limit (400/day) is enforced per IP. Multiple anonymous devices behind the same IP will share the limit.
 - Maximum configurable radius is 500 km / 310 mi (OpenSky API limit).

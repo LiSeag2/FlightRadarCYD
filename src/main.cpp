@@ -790,14 +790,16 @@ static void drawList() {
 // ---------------------------------------------------------------------------
 // Aircraft detail overlay (called over the list after row tap)
 // ---------------------------------------------------------------------------
+#define DETAIL_H 100
+
 static void drawDetail(int idx) {
   if (idx < 0 || idx >= fc_flight_count) return;
   const FlightData &f = fc_flights[idx];
   uint16_t col = acColor(f);
 
   // Overlay panel — bottom portion of content area
-  int py = CONTENT_Y + CONTENT_H - 76;
-  gfx->fillRect(0, py, 320, 76, 0x000A);  // near-black blue tint
+  int py = CONTENT_Y + CONTENT_H - DETAIL_H;
+  gfx->fillRect(0, py, 320, DETAIL_H, 0x000A);  // near-black blue tint
   gfx->drawFastHLine(0, py, 320, col);
 
   char buf[72];
@@ -856,9 +858,22 @@ static void drawDetail(int idx) {
            fc_compass(f.bearing), f.track, 248);
   gfx->print(buf);
 
+  // Departure + destination airports
+  const RouteInfo *route = adsbdbRoute(f.callsign);
+  gfx->setCursor(4, py + 62);
+  if (route && route->found) {
+    snprintf(buf, sizeof(buf), "From: %s %s", route->from_code, route->from_city);
+    gfx->print(buf);
+    gfx->setCursor(4, py + 74);
+    snprintf(buf, sizeof(buf), "To:   %s %s", route->to_code, route->to_city);
+    gfx->print(buf);
+  } else if (route) {
+    gfx->print("Route unknown");
+  }
+
   // Dismiss hint
   gfx->setTextColor(0x4208);
-  gfx->setCursor(4, py + 62);
+  gfx->setCursor(4, py + 88);
   gfx->print("tap to dismiss");
 }
 
@@ -1332,7 +1347,7 @@ static void handleTouch(int tx, int ty) {
   }
 
   // LIST mode: tap inside the overlay to dismiss it
-  if (fc_mode == MODE_LIST && fc_detail_idx >= 0 && ty >= CONTENT_Y + CONTENT_H - 76) {
+  if (fc_mode == MODE_LIST && fc_detail_idx >= 0 && ty >= CONTENT_Y + CONTENT_H - DETAIL_H) {
     fc_detail_idx = -1;
     drawList();
     drawFooter();
@@ -1351,6 +1366,12 @@ static void handleTouch(int tx, int ty) {
         drawDetail(fc_detail_idx);
         bool updated = adsbdbFetchType(fc_flights[fc_detail_idx]);
         if (updated) drawDetail(fc_detail_idx);
+        // A callsign equal to the ICAO address means none was broadcast.
+        const FlightData &sel = fc_flights[fc_detail_idx];
+        if (strcmp(sel.callsign, sel.icao) != 0) {
+          adsbdbFetchRoute(sel.callsign);
+          if (adsbdbRoute(sel.callsign)) drawDetail(fc_detail_idx);
+        }
       }
     }
   }
