@@ -162,6 +162,7 @@ Tap **\*** in the footer or long-press the BOOT button to open the settings over
 | **Labels** | Show or hide callsign labels on the radar |
 | **Location** | Switch between your saved locations (arrow buttons) |
 | **Firmware** | Shows current version; CHECK / UPDATE for OTA firmware updates |
+| **Bright** | LOW / MED / HIGH / MAX screen brightness |
 
 Changing **Radius** (larger) or the **GND filter** triggers an immediate data re-fetch. Switching locations resets the stats view to that location's history.
 

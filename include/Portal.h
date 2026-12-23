@@ -28,6 +28,7 @@ extern char          fc_client_secret[64];
 #define FILTER_ALL   0x1F   // all categories shown
 extern uint8_t       fc_filter_mask;
 extern bool          fc_show_labels;
+extern uint8_t       fc_brightness;
 extern bool          fc_invert_display;
 extern char          fc_tz_posix[64];
 extern bool          fc_has_settings;

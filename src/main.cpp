@@ -58,15 +58,15 @@ static unsigned long lastTouchTime = 0;
 
 // Settings overlay geometry (drawn over the content area)
 #define CONF_X         10
-#define CONF_Y         28
+#define CONF_Y         22
 #define CONF_W         300
-#define CONF_H         210
+#define CONF_H         216
 #define CONF_IX        (CONF_X + 8)           // inner left edge (8px padding)
 #define CONF_IW        (CONF_W - 16)          // inner width = 284px
-// Six rows: uniform CONF_ROW_H, inline labels, 8px gaps
+// Seven rows: uniform CONF_ROW_H, inline labels, 4px gaps
 #define CONF_ROW_H     18
-#define CONF_ROW_STEP  (CONF_ROW_H + 8)       // 26px between row tops
-#define CONF_ROW1_Y    (CONF_Y + 29)          // y=57, 10px below title bar
+#define CONF_ROW_STEP  (CONF_ROW_H + 4)       // 22px between row tops
+#define CONF_ROW1_Y    (CONF_Y + 24)          // 4px below title bar
 #define CONF_BTN_X0    (CONF_IX + 52)         // button area starts after inline label
 // Row 1 — Scan Radius: 3 preset buttons (3×74 + 2×5 = 232 = button area)
 #define CONF_RAD_BTN_Y  CONF_ROW1_Y
@@ -96,6 +96,9 @@ static unsigned long lastTouchTime = 0;
 #define CONF_FW_BTN_H   CONF_ROW_H
 #define CONF_FW_BTN_W   76
 #define CONF_FW_BTN_X   (CONF_IX + CONF_IW - CONF_FW_BTN_W)
+// Row 7 — Brightness: 4 levels (4x55 + 3x4 = 232)
+#define CONF_BRT_ROW_Y  (CONF_ROW1_Y + 6*CONF_ROW_STEP)
+#define CONF_BRT_BTN_W  55
 // Save/Cancel buttons along the bottom
 #define CONF_ACT_BTN_W  ((CONF_IW - 4) / 2)
 #define CONF_ACT_BTN_H  22
@@ -143,6 +146,15 @@ static uint8_t conf_pending_filter   = FILTER_ALL;
 static bool    conf_pending_labels   = true;
 static bool    conf_pending_miles    = false;
 static int     conf_pending_loc      = 0;
+static uint8_t conf_pending_bright   = 3;
+
+// Backlight PWM duty (out of 255) for each brightness level.
+static const uint8_t BRIGHT_DUTY[4]    = {20, 70, 140, 255};
+static const char   *BRIGHT_LABELS[4]  = {"LOW", "MED", "HIGH", "MAX"};
+
+static void applyBrightness(uint8_t level) {
+  ledcWrite(GFX_BL, BRIGHT_DUTY[level]);
+}
 static bool    conf_dirty            = false;
 
 // Per-category filter tables (order: GND, CLB, DSC, HI, LO)
@@ -1064,6 +1076,16 @@ static void drawConf() {
   // ── Row 6: Firmware / OTA ──
   drawConfFwRow();
 
+  // ── Row 7: Screen brightness ──
+  gfx->setTextColor(RGB565_WHITE);
+  gfx->setCursor(CONF_IX, CONF_BRT_ROW_Y + (CONF_ROW_H - 8) / 2);
+  gfx->print("Bright:");
+  for (int i = 0; i < 4; i++) {
+    int bx = CONF_BTN_X0 + i * (CONF_BRT_BTN_W + 4);
+    drawConfBtn(bx, CONF_BRT_ROW_Y, CONF_BRT_BTN_W, CONF_ROW_H,
+                BRIGHT_LABELS[i], conf_pending_bright == i);
+  }
+
   // ── Bottom divider + action buttons ──
   gfx->drawFastHLine(CONF_X, CONF_ACT_BTN_Y - 4, CONF_W, COL_TITLE);
   drawConfBtn(CONF_CANCEL_X, CONF_ACT_BTN_Y, CONF_ACT_BTN_W, CONF_ACT_BTN_H,
@@ -1097,6 +1119,7 @@ static void confOpen() {
   conf_pending_labels = fc_show_labels;
   conf_pending_miles  = fc_use_miles;
   conf_pending_loc    = fc_active_loc;
+  conf_pending_bright = fc_brightness;
   conf_dirty          = false;
   conf_open           = true;
   drawFooter();
@@ -1105,6 +1128,7 @@ static void confOpen() {
 
 static void confClose() {
   conf_open = false;
+  applyBrightness(fc_brightness);  // undoes the preview if not saved
   redraw();   // repaint underlying mode cleanly
 }
 
@@ -1120,12 +1144,14 @@ static void confSave() {
   fc_filter_mask = conf_pending_filter;
   fc_show_labels = conf_pending_labels;
   fc_use_miles   = conf_pending_miles;
+  fc_brightness  = conf_pending_bright;
 
   Preferences prefs;
   prefs.begin("flightcyd", false);
   prefs.putInt  ("radius",   fc_radius_km);
   prefs.putUChar("filter",   fc_filter_mask);
   prefs.putBool ("show_lbl", fc_show_labels);
+  prefs.putUChar("bright",   fc_brightness);
   prefs.putBool ("miles",    fc_use_miles);
   if (locationChanged) prefs.putInt("loc_idx", conf_pending_loc);
   prefs.end();
@@ -1229,7 +1255,8 @@ static void handleTouch(int tx, int ty) {
                           conf_pending_filter != fc_filter_mask ||
                           conf_pending_labels != fc_show_labels ||
                           conf_pending_miles  != fc_use_miles   ||
-                          conf_pending_loc    != fc_active_loc);
+                          conf_pending_loc    != fc_active_loc    ||
+                          conf_pending_bright != fc_brightness);
             drawConf();
           }
           return;
@@ -1249,7 +1276,8 @@ static void handleTouch(int tx, int ty) {
                       conf_pending_filter != fc_filter_mask ||
                       conf_pending_labels != fc_show_labels ||
                       conf_pending_miles  != fc_use_miles   ||
-                      conf_pending_loc    != fc_active_loc);
+                      conf_pending_loc    != fc_active_loc    ||
+                      conf_pending_bright != fc_brightness);
         drawConf();
       }
       return;
@@ -1265,7 +1293,8 @@ static void handleTouch(int tx, int ty) {
                         conf_pending_filter != fc_filter_mask ||
                         conf_pending_labels != fc_show_labels ||
                         conf_pending_miles  != fc_use_miles   ||
-                        conf_pending_loc    != fc_active_loc);
+                        conf_pending_loc    != fc_active_loc    ||
+                        conf_pending_bright != fc_brightness);
           drawConf();
           return;
         }
@@ -1281,7 +1310,8 @@ static void handleTouch(int tx, int ty) {
                     conf_pending_filter != fc_filter_mask ||
                     conf_pending_labels != fc_show_labels ||
                     conf_pending_miles  != fc_use_miles   ||
-                    conf_pending_loc    != fc_active_loc);
+                    conf_pending_loc    != fc_active_loc    ||
+                    conf_pending_bright != fc_brightness);
       drawConf();
       return;
     }
@@ -1299,8 +1329,29 @@ static void handleTouch(int tx, int ty) {
                       conf_pending_filter != fc_filter_mask ||
                       conf_pending_labels != fc_show_labels ||
                       conf_pending_miles  != fc_use_miles   ||
-                      conf_pending_loc    != fc_active_loc);
+                      conf_pending_loc    != fc_active_loc    ||
+                      conf_pending_bright != fc_brightness);
         drawConf();
+      }
+      return;
+    }
+
+    // Brightness buttons: previewed at once, kept on SAVE
+    if (ty >= CONF_BRT_ROW_Y && ty < CONF_BRT_ROW_Y + CONF_ROW_H) {
+      for (int i = 0; i < 4; i++) {
+        int bx = CONF_BTN_X0 + i * (CONF_BRT_BTN_W + 4);
+        if (tx >= bx && tx < bx + CONF_BRT_BTN_W) {
+          conf_pending_bright = i;
+          applyBrightness(conf_pending_bright);
+          conf_dirty = (conf_pending_radius != fc_radius_km ||
+                        conf_pending_filter != fc_filter_mask ||
+                        conf_pending_labels != fc_show_labels ||
+                        conf_pending_miles  != fc_use_miles   ||
+                        conf_pending_loc    != fc_active_loc  ||
+                        conf_pending_bright != fc_brightness);
+          drawConf();
+          return;
+        }
       }
       return;
     }
@@ -1398,8 +1449,8 @@ void setup() {
   if (!gfx->begin()) Serial.println("gfx->begin() failed!");
   gfx->invertDisplay(fc_invert_display);
   gfx->fillScreen(RGB565_BLACK);
-  pinMode(GFX_BL, OUTPUT);
-  digitalWrite(GFX_BL, HIGH);
+  ledcAttach(GFX_BL, 5000 /*Hz*/, 8 /*bits*/);
+  applyBrightness(fc_brightness);
 
   // BOOT button (GPIO 0, active LOW)
   pinMode(0, INPUT_PULLUP);

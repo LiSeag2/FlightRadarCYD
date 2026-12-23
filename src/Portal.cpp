@@ -23,6 +23,7 @@ char fc_client_id[80]     = "";
 char fc_client_secret[64] = "";
 uint8_t fc_filter_mask    = FILTER_ALL;
 bool    fc_show_labels    = true;
+uint8_t fc_brightness     = 3;     // backlight level 0-3
 bool fc_invert_display    = false;
 char fc_tz_posix[64]      = "UTC0";
 bool fc_has_settings      = false;
@@ -136,6 +137,8 @@ void fcLoadSettings() {
     fc_filter_mask = oldHide ? (FILTER_ALL & ~FILTER_GND) : FILTER_ALL;
   }
   fc_show_labels = prefs.getBool("show_lbl", true);
+  fc_brightness  = prefs.getUChar("bright", 3);
+  if (fc_brightness > 3) fc_brightness = 3;
   fc_elevation_ft    = prefs.getInt ("elev_ft",     0);
   String client_id  = prefs.getString("client_id",  "");
   String client_sec = prefs.getString("client_sec", "");
