@@ -1,0 +1,24 @@
+name: Friend build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install platformio
+      - name: Add Sydney time zone
+        run: |
+          sed -i '/{"E\. Europe",/a\    {"Sydney", "AEST-10AEDT,M10.1.0,M4.1.0/3"},' src/Portal.cpp
+          grep Sydney src/Portal.cpp
+      - name: Set version
+        run: echo '#define FIRMWARE_VERSION_STR "v1.4.5"' > src/version.h
+      - run: pio run -e esp32dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: .pio/build/esp32dev/*.factory.bin
+          include-hidden-files: true
+          if-no-files-found: error
